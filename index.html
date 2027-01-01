@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Indie Balance Lab — Monte Carlo Game Balance Gate</title>
+  <meta name="description" content="Stop letting AI hallucinate your game balance. Free, open-source browser Monte Carlo simulator & automated CI balance gate generator for indie games." />
+  <style>
+    :root {
+      --bg: #0B0F17;
+      --bg-elev: #111827;
+      --bg-card: #131C2E;
+      --bg-input: #0D1422;
+      --border: #1E293B;
+      --border-hi: #334155;
+      --text: #F1F5F9;
+      --text-2: #94A3B8;
+      --text-3: #64748B;
+      --accent: #38BDF8;
+      --accent-2: #818CF8;
+      --pass: #10B981;
+      --pass-bg: rgba(16, 185, 129, 0.12);
+      --pass-bd: rgba(16, 185, 129, 0.35);
+      --warn: #F59E0B;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-bd: rgba(245, 158, 11, 0.35);
+      --fail: #EF4444;
+      --fail-bg: rgba(239, 68, 68, 0.12);
+      --fail-bd: rgba(239, 68, 68, 0.35);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius: 10px;
+      --radius-sm: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-image:
+        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(56, 189, 248, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 85% 0%, rgba(16, 185, 129, 0.06), transparent 55%);
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 15, 23, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.15);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      letter-spacing: 0.04em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .ctrl-pill input[type="number"],
+    .ctrl-pill select {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .ctrl-pill input[type="number"] {
+      width: 82px;
+    }
+
+    .ctrl-pill select option {
+      background: var(--bg-elev);
+      color: var(--text);
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      border-radius: 4px;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .icon-btn:hover {
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .perf-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--pass);
+      background: var(--pass-bg);
+      border: 1px solid var(--pass-bd);
+      border-radius: var(--radius-sm);
+      padding: 5px 9px;
+      white-space: nowrap;
+    }
+
+    .lang-btn {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-hi);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .lang-btn:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 20px 32px;
+    }
+
+    /* Preset Tabs */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .preset-tab {
+      text-align: left;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preset-tab:hover {
+      border-color: var(--border-hi);
+      background: var(--bg-card);
+    }
+
+    .preset-tab.active {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.11) 0%, rgba(19, 28, 46, 0.95) 100%);
+      border-color: rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.18), 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .preset-tab-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .preset-code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .preset-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .preset-desc {
+      font-size: 11.5px;
+      color: var(--text-2);
+      line-height: 1.35;
+    }
+
+    /* Workspace Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: 356px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(19, 28, 46, 0.55);
+    }
+
+    .panel-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .panel-body {
+      padding: 14px 15px;
+    }
+
+    /* Scenario Quick Buttons */
+    .scenario-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-card);
+      color: var(--text);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .btn-pass {
+      border-color: var(--pass-bd);
+      background: var(--pass-bg);
+      color: #34D399;
+    }
+
+    .btn-pass:hover {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: var(--pass);
+    }
+
+    .btn-fail {
+      border-color: var(--fail-bd);
+      background: var(--fail-bg);
+      color: #F87171;
+    }
+
+    .btn-fail:hover {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: var(--fail);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284C7 0%, #2563EB 100%);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+      border-color: var(--accent);
+    }
+
+    /* Sliders */
+    .slider-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .slider-label {
+      font-size: 12.5px;
+      color: var(--text-2);
+      font-weight: 500;
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      padding: 1px 7px;
+      border-radius: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #1E293B;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0B0F17;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+      transition: transform 0.1s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0B0F17;
+    }
+
+    /* Export Panel */
+    .export-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .export-hint {
+      font-size: 11.5px;
+      color: var(--text-2);
+      margin-bottom: 4px;
+      line-height: 1.45;
+    }
+
+    .export-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Right Column */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .kpi-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-3);
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--text-2);
+    }
+
+    .kpi-card.status-pass { border-left: 3px solid var(--pass); }
+    .kpi-card.status-warn { border-left: 3px solid var(--warn); }
+    .kpi-card.status-fail { border-left: 3px solid var(--fail); }
+
+    /* Charts Grid */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 272px;
+      padding: 10px 12px 12px;
+    }
+
+    .chart-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin-right: 4px;
+    }
+
+    /* Balance Gate Panel */
+    .gate-summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .score-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+    }
+
+    .score-badge.pass {
+      color: #34D399;
+      background: var(--pass-bg);
+      border: 1px solid var(--pass-bd);
+    }
+
+    .score-badge.warn {
+      color: #FBBF24;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-bd);
+    }
+
+    .score-badge.fail {
+      color: #F87171;
+      background: var(--fail-bg);
+      border: 1px solid var(--fail-bd);
+    }
+
+    .exit-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: #090D14;
+      border: 1px solid var(--border);
+      color: var(--text-2);
+    }
+
+    .gate-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+
+    .gate-item {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.15s;
+    }
+
+    .gate-item.pass { border-left: 3px solid var(--pass); }
+    .gate-item.warn { border-left: 3px solid var(--warn); }
+    .gate-item.fail { border-left: 3px solid var(--fail); background: rgba(239, 68, 68, 0.04); }
+
+    .gate-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .gate-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .gate-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.05em;
+      flex-shrink: 0;
+    }
+
+    .gate-pill.pass { color: #34D399; background: var(--pass-bg); border: 1px solid var(--pass-bd); }
+    .gate-pill.warn { color: #FBBF24; background: var(--warn-bg); border: 1px solid var(--warn-bd); }
+    .gate-pill.fail { color: #F87171; background: var(--fail-bg); border: 1px solid var(--fail-bd); }
+
+    .gate-detail {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-2);
+    }
+
+    .gate-measured {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 8, 14, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: min(860px, 100%);
+      max-height: 86vh;
+      background: var(--bg-elev);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-card);
+    }
+
+    .modal-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: var(--text);
+    }
+
+    .modal-body {
+      padding: 14px 16px;
+      overflow: auto;
+      flex: 1;
+    }
+
+    .code-box {
+      width: 100%;
+      min-height: 360px;
+      background: #070B12;
+      color: #E2E8F0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre;
+      overflow: auto;
+      tab-size: 2;
+    }
+
+    .modal-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      background: var(--bg-card);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 200;
+      background: #0F172A;
+      color: #F8FAFC;
+      border: 1px solid var(--pass-bd);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Footer */
+    .footer {
+      max-width: 1440px;
+      margin: 8px auto 0;
+      padding: 16px 20px 28px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-3);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .footer a { color: var(--text-2); }
+    .footer a:hover { color: var(--accent); }
+
+    /* Responsive */
+    @media (max-width: 1120px) {
+      .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .workspace { grid-template-columns: 1fr; }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 680px) {
+      .preset-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gate-grid { grid-template-columns: 1fr; }
+      .topbar-inner { padding: 10px 14px; }
+      .container { padding: 14px 14px 24px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M3 18L8 12L12.5 15.5L20 6" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="8" cy="12" r="2" fill="#10B981"/>
+            <circle cx="12.5" cy="15.5" r="2" fill="#F59E0B"/>
+            <circle cx="20" cy="6" r="2" fill="#10B981"/>
+            <path d="M3 20.5H21" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            <span>Indie Balance Lab</span>
+            <span class="brand-badge">MONTE CARLO GATE</span>
+          </div>
+          <div class="brand-sub" data-i18n="tagline">Stop letting AI hallucinate your game balance</div>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="ctrl-pill">
+          <span data-i18n="seedLabel">Seed</span>
+          <input type="number" id="seedInput" value="20270101" step="1" aria-label="PRNG Seed" />
+          <button class="icon-btn" id="randSeedBtn" title="Randomize Seed" aria-label="Randomize Seed">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+              <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="ctrl-pill">
+          <span data-i18n="runsLabel">Runs</span>
+          <select id="runsSelect" aria-label="Monte Carlo Runs">
+            <option value="1000" selected>1,000</option>
+            <option value="2500">2,500</option>
+            <option value="5000">5,000</option>
+            <option value="10000">10,000</option>
+          </select>
+        </div>
+
+        <div class="perf-pill" id="perfBadge">⚡ 0.0 ms · Alea PRNG</div>
+
+        <button class="lang-btn" id="langToggle" aria-label="Switch Language">中文</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 4 Preset Tabs -->
+    <section class="preset-grid" id="presetTabs" role="tablist"></section>
+
+    <!-- Main Workspace -->
+    <section class="workspace">
+      <!-- Left Column: Controls & AI Export -->
+      <aside style="display:flex; flex-direction:column; gap:14px;">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">
+              <span>⚙</span>
+              <span data-i18n="paramsTitle">Simulation Parameters</span>
+            </div>
+            <button class="icon-btn mono" id="resetPresetBtn" style="font-size:11px; padding:2px 6px;" data-i18n="resetBtn">Reset</button>
+          </div>
+          <div class="panel-body">
+            <div class="scenario-bar">
+              <button class="btn btn-pass" id="loadBalancedBtn" data-i18n="btnBalanced">✓ Balanced Baseline</button>
+              <button class="btn btn-fail" id="loadBrokenBtn" data-i18n="btnBroken">✗ AI Hallucination</button>
+            </div>
+            <div class="slider-list" id="sliderList"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">
+              <span>🤖</span>
+              <span data-i18n="exportTitle">AI Agent CI Gate Export</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <p class="export-hint" data-i18n="exportHint">
+              Export a zero-dependency Node.js gate script and rule file so Cursor, Claude Code, Antigravity, or Codex must pass math verification before shipping.
+            </p>
+            <div class="export-stack">
+              <button class="btn btn-primary" id="exportJsBtn" data-i18n="btnExportJs">Export sim_balance_gate.js</button>
+              <button class="btn" id="exportAgentRuleBtn" data-i18n="btnExportRule">Export AGENTS.md / Cursor Rule</button>
+              <div class="export-row-2">
+                <button class="btn" id="exportJsonBtn" data-i18n="btnExportJson">JSON Config</button>
+                <button class="btn" id="exportMdBtn" data-i18n="btnExportMd">Markdown Audit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Column: KPIs, Charts, Automated Balance Gate -->
+      <div class="right-col">
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="charts-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title" id="chartATitle">Chart A</div>
+              <div class="chart-legend" id="chartALegend"></div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="canvasA"></canvas>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title" id="chartBTitle">Chart B</div>
+              <div class="chart-legend" id="chartBLegend"></div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="canvasB"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">
+              <span>🛡</span>
+              <span data-i18n="gateTitle">Automated Balance Gate</span>
+            </div>
+            <div class="gate-summary">
+              <span class="score-badge pass" id="gateScoreBadge">8/8 PASS</span>
+              <span class="exit-pill" id="gateExitCode">EXIT 0</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="gate-grid" id="gateGrid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Restrained Footer -->
+  <footer class="footer">
+    <div>Built by Lanjun Studio (Andy-jx) · MIT Open Source · 100% Client-Side, Zero Telemetry</div>
+    <div class="footer-links">
+      <a href="https://www.lanjunstudio.com" target="_blank" rel="noopener">lanjunstudio.com</a>
+      <a href="https://github.com/Andy-jx" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://x.com/WugeAI" target="_blank" rel="noopener">X (@WugeAI)</a>
+    </div>
+  </footer>
+
+  <!-- Export Preview Modal -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle">sim_balance_gate.js</div>
+        <button class="icon-btn" id="closeModalBtn" aria-label="Close" style="font-size:18px; padding:2px 8px;">×</button>
+      </div>
+      <div class="modal-body">
+        <pre class="code-box" id="modalCode"></pre>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="modalCopyBtn" data-i18n="btnCopy">Copy to Clipboard</button>
+        <button class="btn btn-primary" id="modalDownloadBtn" data-i18n="btnDownload">Download File</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    'use strict';
+
+    /* =========================================================================
+     * 1. Deterministic Alea PRNG (Johannes Baagøe, MIT — zero dependencies)
+     * =======================================================================*/
+    const FRAC = 2.3283064365386963e-10; // 2^-32
+    class AleaRNG {
+      constructor(seed = 20270101) { this.setSeed(seed); }
+      setSeed(seed) {
+        let s = Number(seed);
+        if (!Number.isFinite(s) || s === 0) s = 20270101;
+        s = s < 0 ? -s : s;
+        if (s < 1) s = 1 / s;
+        this._s0 = (s >>> 0) * FRAC;
+        s = (Math.imul(s, 69069) + 1) >>> 0;
+        this._s1 = s * FRAC;
+        s = (Math.imul(s, 69069) + 1) >>> 0;
+        this._s2 = s * FRAC;
+        this._c = 1;
+        return this;
+      }
+      next() {
+        const t = 2091639 * this._s0 + this._c * FRAC;
+        this._s0 = this._s1;
+        this._s1 = this._s2;
+        this._c = t | 0;
+        this._s2 = t - this._c;
+        return this._s2;
+      }
+      normal(mean = 0, std = 1) {
+        let u, v, r;
+        do {
+          u = 2 * this.next() - 1;
+          v = 2 * this.next() - 1;
+          r = u * u + v * v;
+        } while (r >= 1 || r === 0);
+        return mean + std * u * Math.sqrt(-2 * Math.log(r) / r);
+      }
+    }
+
+    function quantile(sorted, q) {
+      if (!sorted.length) return 0;
+      const idx = (sorted.length - 1) * q;
+      const lo = Math.floor(idx), hi = Math.ceil(idx);
+      if (lo === hi) return sorted[lo];
+      return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+    }
+
+    /* =========================================================================
+     * 2. I18N Dictionary (EN default + 中文)
+     * =======================================================================*/
+    const I18N = {
+      en: {
+        tagline: 'Stop letting AI hallucinate your game balance',
+        seedLabel: 'Seed',
+        runsLabel: 'Runs',
+        paramsTitle: 'Simulation Parameters',
+        resetBtn: 'Reset',
+        btnBalanced: '✓ Balanced Baseline',
+        btnBroken: '✗ AI Hallucination',
+        exportTitle: 'AI Agent CI Gate Export',
+        exportHint: 'Export a zero-dependency Node.js gate script and rule file so Cursor, Claude Code, Antigravity, or Codex must pass math verification before shipping.',
+        btnExportJs: 'Export sim_balance_gate.js',
+        btnExportRule: 'Export AGENTS.md / Cursor Rule',
+        btnExportJson: 'JSON Config',
+        btnExportMd: 'Markdown Audit',
+        gateTitle: 'Automated Balance Gate',
+        btnCopy: 'Copy to Clipboard',
+        btnDownload: 'Download File',
+        copied: 'Copied to clipboard!',
+        downloaded: 'Downloaded ',
+        langBtn: '中文',
+        pass: 'PASS',
+        warn: 'WARN',
+        fail: 'FAIL',
+      },
+      zh: {
+        tagline: '别再让 AI 拍脑袋瞎编你的游戏数值平衡',
+        seedLabel: '随机种子',
+        runsLabel: '模拟局数',
+        paramsTitle: '数值模拟参数',
+        resetBtn: '重置',
+        btnBalanced: '✓ 平衡基准参数',
+        btnBroken: '✗ AI 幻觉崩盘示例',
+        exportTitle: 'AI Agent 自动化门禁导出',
+        exportHint: '一键导出零依赖 Node.js 门禁脚本与规则片段，强制 Cursor / Claude Code / Antigravity / Codex 改完数值必须全绿才能交卷。',
+        btnExportJs: '导出 sim_balance_gate.js',
+        btnExportRule: '导出 AGENTS.md / Cursor 规则',
+        btnExportJson: '导出 JSON 配置',
+        btnExportMd: '导出审计报告',
+        gateTitle: '自动化数学红绿门禁',
+        btnCopy: '复制到剪贴板',
+        btnDownload: '下载文件',
+        copied: '已复制到剪贴板！',
+        downloaded: '已下载 ',
+        langBtn: 'EN',
+        pass: 'PASS',
+        warn: 'WARN',
+        fail: 'FAIL',
+      }
+    };
+
+    /* =========================================================================
+     * 3. Four Industry Presets (Parameters, Simulation, Charts, Gates)
+     * =======================================================================*/
+    const PRESETS = {
+      gacha: {
+        id: 'gacha',
+        code: '01 / PROBABILITY',
+        name: { en: 'Gacha / Craft Pity Lab', zh: '抽卡 / 炼妖保底分布' },
+        desc: {
+          en: 'Soft & hard pity CDF, P99 unlucky tail, 30-min F2P hit rate',
+          zh: '软硬保底 CDF、P99 极端非酋检测与 30 分钟零氪出货率'
+        },
+        params: [
+          { key: 'baseRate', label: { en: 'Base Drop Rate (%)', zh: '基础出货概率 (%)' }, min: 0.2, max: 10, step: 0.1, def: 1.6, broken: 0.3, fmt: v => v.toFixed(1) + '%' },
+          { key: 'softPityStart', label: { en: 'Soft Pity Start (Pull #)', zh: '软保底起始抽数' }, min: 10, max: 90, step: 1, def: 50, broken: 88, fmt: v => '#' + v },
+          { key: 'softPityStep', label: { en: 'Soft Pity Ramp (+%/pull)', zh: '软保底每抽递增 (+%)' }, min: 0, max: 15, step: 0.5, def: 4.5, broken: 0.5, fmt: v => '+' + v.toFixed(1) + '%' },
+          { key: 'hardPity', label: { en: 'Hard Pity Cap (Pull #)', zh: '硬保底上限抽数' }, min: 20, max: 150, step: 1, def: 75, broken: 140, fmt: v => '#' + v },
+          { key: 'pullCost', label: { en: 'Cost per Pull (Gems)', zh: '单抽消耗 (灵石/钻)' }, min: 10, max: 500, step: 10, def: 160, broken: 300, fmt: v => v + '' },
+          { key: 'f2pPulls30m', label: { en: '30-Min F2P Free Pulls', zh: '30 分钟零氪免费抽数' }, min: 5, max: 100, step: 1, def: 35, broken: 10, fmt: v => v + '' }
+        ],
+        simulate(p, runs, rng) {
+          const base = p.baseRate / 100;
+          const ramp = p.softPityStep / 100;
+          const softStart = Math.min(p.softPityStart, p.hardPity);
+          const hard = p.hardPity;
+          const pulls = new Int32Array(runs);
+          let sum = 0, hitF2p = 0, hitHard = 0, hitSoft = 0;
+
+          for (let i = 0; i < runs; i++) {
+            let n = 0;
+            while (n < hard) {
+              n++;
+              let prob = base;
+              if (n >= hard) prob = 1;
+              else if (n >= softStart) prob = Math.min(1, base + (n - softStart + 1) * ramp);
+              if (rng.next() < prob) break;
+            }
+            pulls[i] = n;
+            sum += n;
+            if (n <= p.f2pPulls30m) hitF2p++;
+            if (n >= hard) hitHard++;
+            if (n >= softStart) hitSoft++;
+          }
+
+          const sorted = Array.from(pulls).sort((a, b) => a - b);
+          const mean = sum / runs;
+          const p10 = quantile(sorted, 0.10);
+          const p50 = quantile(sorted, 0.50);
+          const p90 = quantile(sorted, 0.90);
+          const p99 = quantile(sorted, 0.99);
+          const effRate = (1 / mean) * 100;
+          const f2pHitRate = (hitF2p / runs) * 100;
+          const hardPityRate = (hitHard / runs) * 100;
+          const tailRatio = p99 / Math.max(1, p50);
+          const expectedCost = mean * p.pullCost;
+
+          // Build histogram & CDF arrays (1..hard)
+          const hist = new Array(hard).fill(0);
+          for (let i = 0; i < runs; i++) hist[pulls[i] - 1]++;
+          const pmf = hist.map(c => (c / runs) * 100);
+          const cdf = [];
+          let acc = 0;
+          for (let i = 0; i < hard; i++) { acc += pmf[i]; cdf.push(acc); }
+
+          const gates = [
+            {
+              id: 'G1',
+              name: { en: 'Hard Pity Ceiling', zh: '硬保底防无底洞上限' },
+              target: '≤ 90 pulls',
+              measured: `${hard} pulls`,
+              status: hard <= 90 ? 'pass' : (hard <= 110 ? 'warn' : 'fail')
+            },
+            {
+              id: 'G2',
+              name: { en: 'Soft Pity Cushion Window', zh: '软保底有效缓冲窗口' },
+              target: 'soft < hard & ramp ≥ 2%',
+              measured: `start #${softStart} (+${p.softPityStep}%/p)`,
+              status: (p.softPityStart < hard && p.softPityStep >= 2.0) ? 'pass' : 'fail'
+            },
+            {
+              id: 'G3',
+              name: { en: '30-Min F2P Hook Hit Rate', zh: '30 分钟零氪首出钩子率' },
+              target: '35% – 85%',
+              measured: `${f2pHitRate.toFixed(1)}%`,
+              status: (f2pHitRate >= 35 && f2pHitRate <= 85) ? 'pass' : (f2pHitRate >= 25 ? 'warn' : 'fail')
+            },
+            {
+              id: 'G4',
+              name: { en: 'P99 Unlucky Tail Ratio (P99/P50)', zh: 'P99 极端非酋离散度' },
+              target: '≤ 2.40×',
+              measured: `${tailRatio.toFixed(2)}× (P99=${Math.round(p99)})`,
+              status: tailRatio <= 2.4 ? 'pass' : (tailRatio <= 2.8 ? 'warn' : 'fail')
+            },
+            {
+              id: 'G5',
+              name: { en: 'Effective Consolidated Rate', zh: '综合有效出货率' },
+              target: '≥ 1.50%',
+              measured: `${effRate.toFixed(2)}%`,
+              status: effRate >= 1.5 ? 'pass' : (effRate >= 1.1 ? 'warn' : 'fail')
+            },
+            {
+              id: 'G6',
+              name: { en: 'Hard-Pity Brick Rate', zh: '吃满硬保底比例' },
+              target: '≤ 15%',
+              measured: `${hardPityRate.toFixed(1)}%`,
+              status: hardPityRate <= 15 ? 'pass' : (hardPityRate <= 25 ? 'warn' : 'fail')
+            },
+            {
+              id: 'G7',
+              name: { en: 'Mean Pulls vs Hard Pity', zh: '期望抽数健康区间' },
+              target: '≤ 75% of hard pity',
+              measured: `${mean.toFixed(1)} / ${hard} (${((mean / hard) * 100).toFixed(0)}%)`,
+              status: mean <= hard * 0.75 ? 'pass' : 'fail'
+            },
+            {
+              id: 'G8',
+              name: { en: 'Expected Target Cost', zh: '单次目标期望成本' },
+              target: '≤ 12,000 gems',
+              measured: `${Math.round(expectedCost).toLocaleString()} gems`,
+              status: expectedCost <= 12000 ? 'pass' : (expectedCost <= 16000 ? 'warn' : 'fail')
+            }
+          ];
+
+          const kpis = [
+            { label: { en: 'Expected Pulls', zh: '期望出货抽数' }, value: mean.toFixed(1), sub: { en: `Eff. rate ${effRate.toFixed(2)}%`, zh: `综合概率 ${effRate.toFixed(2)}%` }, status: effRate >= 1.5 ? 'pass' : 'fail' },
+            { label: { en: 'P50 Median', zh: 'P50 中位抽数' }, value: `#${Math.round(p50)}`, sub: { en: `P10 = #${Math.round(p10)}`, zh: `欧皇 P10 = #${Math.round(p10)}` }, status: 'pass' },
+            { label: { en: 'P90 / P99 Tail', zh: 'P90 / P99 非酋线' }, value: `#${Math.round(p90)} / #${Math.round(p99)}`, sub: { en: `Tail ratio ${tailRatio.toFixed(2)}×`, zh: `非酋比 ${tailRatio.toFixed(2)}×` }, status: tailRatio <= 2.4 ? 'pass' : 'fail' },
+            { label: { en: '30m F2P Hit %', zh: '30分钟零氪出货率' }, value: `${f2pHitRate.toFixed(1)}%`, sub: { en: `${p.f2pPulls30m} free pulls`, zh: `免费 ${p.f2pPulls30m} 抽` }, status: (f2pHitRate >= 35 && f2pHitRate <= 85) ? 'pass' : 'fail' }
+          ];
+
+          return { kpis, gates, chartData: { pmf, cdf, softStart, hard, p10, p50, p90, p99, f2pPulls30m: p.f2pPulls30m } };
+        }
+      },
+
+      wave: {
+        id: 'wave',
+        code: '02 / COMBAT CURVE',
+        name: { en: 'Roguelike / TD Wave Curve', zh: '肉鸽 / 塔防波次攻防曲线' },
+        desc: {
+          en: 'Effective DPS vs Monster HP, TTK bands, anti-oneshot & wall detection',
+          zh: '玩家有效 DPS 对比怪物血量/TTK，自动标红卡死波与无聊割草波'
+        },
+        params: [
+          { key: 'baseDps', label: { en: 'Base Player DPS', zh: '初始玩家 DPS' }, min: 20, max: 300, step: 5, def: 85, broken: 70, fmt: v => v + '/s' },
+          { key: 'dpsGrowth', label: { en: 'Player DPS Growth / Wave', zh: '玩家每波 DPS 成长倍率' }, min: 1.05, max: 1.40, step: 0.01, def: 1.19, broken: 1.08, fmt: v => v.toFixed(2) + '×' },
+          { key: 'critChance', label: { en: 'Crit Chance (%)', zh: '暴击率 (%)' }, min: 0, max: 80, step: 1, def: 18, broken: 5, fmt: v => v + '%' },
+          { key: 'critMult', label: { en: 'Crit Damage Multiplier', zh: '暴击伤害倍率' }, min: 1.2, max: 4.0, step: 0.1, def: 2.0, broken: 1.5, fmt: v => v.toFixed(1) + '×' },
+          { key: 'baseMobHp', label: { en: 'Wave 1 Mob HP', zh: '第 1 波杂兵血量' }, min: 50, max: 600, step: 10, def: 160, broken: 220, fmt: v => v + '' },
+          { key: 'hpSlope', label: { en: 'Mob HP Growth / Wave', zh: '怪物每波血量指数倍率' }, min: 1.05, max: 1.45, step: 0.01, def: 1.14, broken: 1.32, fmt: v => v.toFixed(2) + '×' },
+          { key: 'bossMult', label: { en: 'Boss HP Multiplier (W6/W12)', zh: 'Boss 血量倍率 (第6/12波)' }, min: 3, max: 25, step: 0.5, def: 12.0, broken: 22.0, fmt: v => v.toFixed(1) + '×' }
+        ],
+        simulate(p, runs, rng) {
+          const WAVES = 12;
+          const waveDuration = 28; // seconds per wave
+          const critExpected = 1 + (p.critChance / 100) * (p.critMult - 1);
+
+          // Deterministic wave curve + Monte Carlo variance over `runs`
+          const waveStats = [];
+          for (let w = 1; w <= WAVES; w++) {
+            const isBoss = (w === 6 || w === 12);
+            const isElite = (w === 9);
+            const isBreather = (w === 4 || w === 8);
+            const mobCount = isBoss ? 1 : (isElite ? 4 : Math.round((8 + w * 1.4) * (isBreather ? 0.8 : 1)));
+            const unitHp = p.baseMobHp * Math.pow(p.hpSlope, w - 1) * (isBoss ? p.bossMult : isElite ? 3.2 : 1);
+            const playerDps = p.baseDps * Math.pow(p.dpsGrowth, w - 1) * critExpected;
+            const totalWaveHp = unitHp * mobCount;
+            const reqDps = totalWaveHp / waveDuration;
+            const pressure = reqDps / Math.max(1, playerDps);
+            const ttk = unitHp / Math.max(1, playerDps);
+            waveStats.push({ w, isBoss, isElite, isBreather, mobCount, unitHp, playerDps, reqDps, pressure, ttk });
+          }
+
+          // Monte Carlo survival & crit variance across `runs`
+          let clears = 0, oneshotDeaths = 0, stuckWaves = new Array(WAVES).fill(0);
+          for (let r = 0; r < runs; r++) {
+            let alive = true;
+            let wallHp = 100;
+            for (let i = 0; i < WAVES; i++) {
+              const ws = waveStats[i];
+              // Build variance + crit luck variance
+              const luck = Math.max(0.60, 1 + rng.normal(0, 0.14));
+              const effPressure = ws.pressure / luck;
+              if (effPressure > 0.80) {
+                const leakDmg = (effPressure - 0.78) * 155;
+                if (leakDmg >= 85 && i < 3) oneshotDeaths++;
+                wallHp -= leakDmg;
+                if (wallHp <= 0) {
+                  alive = false;
+                  stuckWaves[i]++;
+                  break;
+                }
+              } else {
+                wallHp = Math.min(100, wallHp + 2); // small regen between waves
+              }
+            }
+            if (alive) clears++;
+          }
+
+          const clearRate = (clears / runs) * 100;
+          const normalWaves = waveStats.filter(x => !x.isBoss && !x.isElite);
+          const maxNormalPressure = Math.max(...normalWaves.map(x => x.pressure));
+          const minNormalPressure = Math.min(...normalWaves.map(x => x.pressure));
+          const hardWallCount = normalWaves.filter(x => x.pressure > 1.0).length;
+          const boringCount = normalWaves.filter(x => x.pressure < 0.42).length;
+          const avgMobTtk = normalWaves.reduce((a, b) => a + b.ttk, 0) / normalWaves.length;
+          const bossTtk = waveStats.filter(x => x.isBoss).reduce((a, b) => a + b.ttk, 0) / 2;
+          const earlyOneshotRate = (oneshotDeaths / runs) * 100;
+
+          const gates = [
+            {
+              id: 'W1',
+              name: { en: 'HP Growth Slope Cap', zh: '怪物血量增长斜率红线' },
+              target: '1.10× – 1.20× / wave',
+              measured: `${p.hpSlope.toFixed(2)}× / wave`,
+              status: (p.hpSlope >= 1.10 && p.hpSlope <= 1.20) ? 'pass' : 'fail'
+            },
+            {
+              id: 'W2',
+              name: { en: 'Zero Normal-Wave Hard Walls', zh: '普通波 0 数值硬墙' },
+              target: '0 waves > 1.00 pressure',
+              measured: `${hardWallCount} walls (peak ${maxNormalPressure.toFixed(2)})`,
+              status: hardWallCount === 0 ? 'pass' : 'fail'
+            },
+            {
+              id: 'W3',
+              name: { en: 'No Trivial / Boring Streak', zh: '无连续无聊白给割草波' },
+              target: '< 3 waves < 0.42 pressure',
+              measured: `${boringCount} trivial (min ${minNormalPressure.toFixed(2)})`,
+              status: boringCount < 3 ? 'pass' : 'fail'
+            },
+            {
+              id: 'W4',
+              name: { en: 'Normal Mob TTK Window', zh: '杂兵击杀时间 (TTK)' },
+              target: '0.8s – 3.0s',
+              measured: `${avgMobTtk.toFixed(2)}s avg`,
+              status: (avgMobTtk >= 0.8 && avgMobTtk <= 3.0) ? 'pass' : 'fail'
+            },
+            {
+              id: 'W5',
+              name: { en: 'Boss TTK Spectacle Window', zh: 'Boss 战击杀时长' },
+              target: '10.0s – 22.0s',
+              measured: `${bossTtk.toFixed(1)}s avg`,
+              status: (bossTtk >= 10 && bossTtk <= 22) ? 'pass' : (bossTtk >= 7 && bossTtk <= 26 ? 'warn' : 'fail')
+            },
+            {
+              id: 'W6',
+              name: { en: 'Anti-Oneshot Early Shield', zh: '前 3 波防秒杀保护' },
+              target: '0% early oneshot deaths',
+              measured: `${earlyOneshotRate.toFixed(1)}%`,
+              status: earlyOneshotRate === 0 ? 'pass' : 'fail'
+            },
+            {
+              id: 'W7',
+              name: { en: 'Optimal Player Clear Rate', zh: '正常构筑通关率' },
+              target: '65% – 96%',
+              measured: `${clearRate.toFixed(1)}%`,
+              status: (clearRate >= 65 && clearRate <= 96) ? 'pass' : (clearRate > 96 ? 'warn' : 'fail')
+            },
+            {
+              id: 'W8',
+              name: { en: 'DPS vs HP Growth Parity', zh: '攻防成长斜率差' },
+              target: '|Δslope| ≤ 0.05',
+              measured: `${(p.dpsGrowth - p.hpSlope >= 0 ? '+' : '') + (p.dpsGrowth - p.hpSlope).toFixed(2)}×`,
+              status: Math.abs(p.dpsGrowth - p.hpSlope) <= 0.0501 ? 'pass' : 'fail'
+            }
+          ];
+
+          const kpis = [
+            { label: { en: 'Peak Normal Pressure', zh: '普通波峰值压力' }, value: maxNormalPressure.toFixed(2), sub: { en: 'Golden band 0.60–0.95', zh: '黄金压力带 0.60–0.95' }, status: maxNormalPressure <= 1.0 && maxNormalPressure >= 0.55 ? 'pass' : 'fail' },
+            { label: { en: 'Mob / Boss TTK', zh: '杂兵 / Boss TTK' }, value: `${avgMobTtk.toFixed(1)}s / ${bossTtk.toFixed(0)}s`, sub: { en: 'Target 1-3s / 10-20s', zh: '目标 1-3s / 10-20s' }, status: (avgMobTtk >= 0.8 && avgMobTtk <= 3 && bossTtk >= 10 && bossTtk <= 22) ? 'pass' : 'fail' },
+            { label: { en: 'HP Growth Slope', zh: '血量增长斜率' }, value: `${p.hpSlope.toFixed(2)}×`, sub: { en: `DPS ${p.dpsGrowth.toFixed(2)}×/w`, zh: `玩家 DPS ${p.dpsGrowth.toFixed(2)}×/波` }, status: (p.hpSlope >= 1.10 && p.hpSlope <= 1.20) ? 'pass' : 'fail' },
+            { label: { en: '12-Wave Clear Rate', zh: '12 波通关率' }, value: `${clearRate.toFixed(1)}%`, sub: { en: `${runs.toLocaleString()} MC runs`, zh: `${runs.toLocaleString()} 局蒙特卡洛` }, status: (clearRate >= 65 && clearRate <= 96) ? 'pass' : 'fail' }
+          ];
+
+          return { kpis, gates, chartData: { waveStats, stuckWaves } };
+        }
+      },
+
+      economy: {
+        id: 'economy',
+        code: '03 / ECONOMY GATE',
+        name: { en: 'Single-Track Economy Gate', zh: '单轨经济通胀与破产检测' },
+        desc: {
+          en: 'AFK vs Random vs Optimal strategy depth, inflation cap & 0% softlock',
+          zh: '对比挂机/瞎点/最优 3 策略，验证真策略深度与 0% 破产卡死率'
+        },
+        params: [
+          { key: 'startGold', label: { en: 'Starting Gold', zh: '开局初始金币' }, min: 50, max: 500, step: 10, def: 120, broken: 450, fmt: v => v + 'g' },
+          { key: 'actionCost', label: { en: 'Upgrade / Action Cost', zh: '单次强化/建塔消耗' }, min: 20, max: 200, step: 5, def: 80, broken: 60, fmt: v => v + 'g' },
+          { key: 'baseReward', label: { en: 'Base Wave Income', zh: '基础单波产出回报' }, min: 20, max: 250, step: 5, def: 95, broken: 220, fmt: v => v + 'g' },
+          { key: 'yieldDecay', label: { en: 'Late-Game Yield Decay (%)', zh: '后期产出衰减系数 (%)' }, min: 0, max: 10, step: 0.5, def: 2.5, broken: 0, fmt: v => '-' + v.toFixed(1) + '%/w' },
+          { key: 'reliefGold', label: { en: 'Bankruptcy Relief Grant', zh: '破产保底救济金' }, min: 0, max: 150, step: 5, def: 60, broken: 0, fmt: v => v + 'g' },
+          { key: 'skillBonus', label: { en: 'Optimal Strategy Multiplier', zh: '最优策略操作收益倍率' }, min: 1.0, max: 2.2, step: 0.05, def: 1.55, broken: 1.05, fmt: v => v.toFixed(2) + '×' }
+        ],
+        simulate(p, runs, rng) {
+          const TURNS = 15;
+          const strategies = ['afk', 'random', 'optimal'];
+          const results = {};
+
+          for (const strat of strategies) {
+            let wins = 0, bankruptcies = 0, finalGoldSum = 0, scoreSum = 0;
+            const trajSum = new Array(TURNS).fill(0);
+
+            for (let r = 0; r < runs; r++) {
+              let gold = p.startGold;
+              let power = 10;
+              let bankrupted = false;
+              let survived = true;
+
+              for (let t = 0; t < TURNS; t++) {
+                const waveThreat = 12 * Math.pow(1.17, t);
+                const decayFactor = Math.max(0.45, 1 - (p.yieldDecay / 100) * t);
+
+                // Decision phase
+                if (strat === 'afk') {
+                  // Never upgrades, only collects passive minimum
+                  if (gold < p.actionCost && p.reliefGold > 0) gold += p.reliefGold * 0.4;
+                } else if (strat === 'random') {
+                  // Buys randomly whenever affordable, suboptimal efficiency
+                  if (gold >= p.actionCost && rng.next() < 0.65) {
+                    gold -= p.actionCost;
+                    power += 4.2 * (0.75 + rng.next() * 0.4);
+                  }
+                } else {
+                  // Optimal: invests efficiently when power lags threat, saves for synergy
+                  while (gold >= p.actionCost && (power < waveThreat * 1.15 || gold > p.actionCost * 2.2)) {
+                    gold -= p.actionCost;
+                    power += 6.2 * p.skillBonus * (0.92 + rng.next() * 0.16);
+                  }
+                }
+
+                // Combat & reward phase
+                const effPower = power * (0.88 + rng.next() * 0.24);
+                const clearRatio = Math.min(1.2, effPower / waveThreat);
+                if (clearRatio < 0.68) {
+                  // Failed wave
+                  if (strat === 'afk' && t >= 2) survived = false;
+                  else if (clearRatio < 0.52) survived = false;
+                }
+
+                const reward = p.baseReward * decayFactor * Math.min(1.15, clearRatio) * (strat === 'optimal' ? 1.05 : strat === 'afk' ? 0.35 : 0.85);
+                gold += reward;
+
+                // Bankruptcy check: cannot afford 1 action AND no relief rescue
+                if (gold < p.actionCost) {
+                  if (p.reliefGold > 0) {
+                    gold += p.reliefGold;
+                  } else {
+                    bankrupted = true;
+                  }
+                }
+                trajSum[t] += gold;
+              }
+
+              if (survived) wins++;
+              if (bankrupted) bankruptcies++;
+              finalGoldSum += gold;
+              scoreSum += power + gold * 0.15;
+            }
+
+            results[strat] = {
+              winRate: (wins / runs) * 100,
+              bankruptRate: (bankruptcies / runs) * 100,
+              avgFinalGold: finalGoldSum / runs,
+              avgScore: scoreSum / runs,
+              trajectory: trajSum.map(v => v / runs)
+            };
+          }
+
+          const opt = results.optimal;
+          const rnd = results.random;
+          const afk = results.afk;
+          const exploratoryRatio = opt.avgScore / Math.max(1, afk.avgScore);
+          const skillGap = opt.winRate - rnd.winRate;
+          const inflationRatio = opt.avgFinalGold / Math.max(1, p.actionCost);
+
+          const gates = [
+            {
+              id: 'E1',
+              name: { en: 'AFK Win Rate = 0%', zh: '挂机党胜率必须为 0%' },
+              target: '≤ 1.0%',
+              measured: `${afk.winRate.toFixed(1)}%`,
+              status: afk.winRate <= 1.0 ? 'pass' : 'fail'
+            },
+            {
+              id: 'E2',
+              name: { en: 'Random Spam Cannot Cruise', zh: '瞎点党不能轻松通关' },
+              target: '≤ 25%',
+              measured: `${rnd.winRate.toFixed(1)}%`,
+              status: rnd.winRate <= 25 ? 'pass' : (rnd.winRate <= 40 ? 'warn' : 'fail')
+            },
+            {
+              id: 'E3',
+              name: { en: 'Optimal Strategy Clear Rate', zh: '最优策略稳定通关率' },
+              target: '≥ 75%',
+              measured: `${opt.winRate.toFixed(1)}%`,
+              status: opt.winRate >= 75 ? 'pass' : 'fail'
+            },
+            {
+              id: 'E4',
+              name: { en: 'Zero Softlock / Bankruptcy', zh: '破产死锁率 = 0%' },
+              target: '0.0%',
+              measured: `${opt.bankruptRate.toFixed(1)}% (opt) / ${rnd.bankruptRate.toFixed(1)}% (rnd)`,
+              status: (opt.bankruptRate === 0 && rnd.bankruptRate === 0) ? 'pass' : 'fail'
+            },
+            {
+              id: 'E5',
+              name: { en: 'True Strategy Depth (Opt - Rnd)', zh: '真实策略深度差值' },
+              target: '≥ +45% win delta',
+              measured: `+${skillGap.toFixed(1)}%`,
+              status: skillGap >= 45 ? 'pass' : (skillGap >= 25 ? 'warn' : 'fail')
+            },
+            {
+              id: 'E6',
+              name: { en: 'Exploratory Score Ratio', zh: '探索收益比 (Opt/AFK)' },
+              target: '> 1.80×',
+              measured: `${exploratoryRatio.toFixed(2)}×`,
+              status: exploratoryRatio > 1.8 ? 'pass' : 'fail'
+            },
+            {
+              id: 'E7',
+              name: { en: 'No Runaway Gold Inflation', zh: '防后期金币通胀溢出' },
+              target: 'Final gold ≤ 4.0× action cost',
+              measured: `${inflationRatio.toFixed(2)}× (${Math.round(opt.avgFinalGold)}g)`,
+              status: inflationRatio <= 4.0 ? 'pass' : (inflationRatio <= 5.5 ? 'warn' : 'fail')
+            },
+            {
+              id: 'E8',
+              name: { en: 'Safety Net Relief Active', zh: '救济金防卡死兜底' },
+              target: 'relief ≥ 50% action cost',
+              measured: `${p.reliefGold}g (${((p.reliefGold / p.actionCost) * 100).toFixed(0)}%)`,
+              status: p.reliefGold >= p.actionCost * 0.5 ? 'pass' : 'fail'
+            }
+          ];
+
+          const kpis = [
+            { label: { en: 'AFK / Rnd / Opt Win', zh: '挂机 / 瞎点 / 最优胜率' }, value: `${afk.winRate.toFixed(0)}% / ${rnd.winRate.toFixed(0)}% / ${opt.winRate.toFixed(0)}%`, sub: { en: `Skill gap +${skillGap.toFixed(0)}%`, zh: `策略区分度 +${skillGap.toFixed(0)}%` }, status: (afk.winRate <= 1 && opt.winRate >= 75 && skillGap >= 45) ? 'pass' : 'fail' },
+            { label: { en: 'Bankruptcy Softlock', zh: '破产卡死率' }, value: `${Math.max(opt.bankruptRate, rnd.bankruptRate).toFixed(1)}%`, sub: { en: 'Target 0.0% softlock', zh: '红线要求 0.0%' }, status: (opt.bankruptRate === 0 && rnd.bankruptRate === 0) ? 'pass' : 'fail' },
+            { label: { en: 'Exploratory Ratio', zh: '探索收益比' }, value: `${exploratoryRatio.toFixed(2)}×`, sub: { en: 'Optimal vs AFK score', zh: '最优策略 / 挂机得分' }, status: exploratoryRatio > 1.8 ? 'pass' : 'fail' },
+            { label: { en: 'Endgame Surplus', zh: '终局结余通胀比' }, value: `${inflationRatio.toFixed(2)}×`, sub: { en: `${Math.round(opt.avgFinalGold)}g avg left`, zh: `平均余钱 ${Math.round(opt.avgFinalGold)}g` }, status: inflationRatio <= 4.0 ? 'pass' : 'fail' }
+          ];
+
+          return { kpis, gates, chartData: { results, turns: TURNS, actionCost: p.actionCost } };
+        }
+      },
+
+      risk: {
+        id: 'risk',
+        code: '04 / RISK-REWARD',
+        name: { en: 'Push-Your-Luck Risk/Reward', zh: '高风险二选一博弈 (切石/强化)' },
+        desc: {
+          en: 'Conservative cash-out vs greedy double-down 1,000-run ROI & bust curves',
+          zh: '对比稳健止盈 vs 贪心连赌 1000 局 ROI 曲线与保底回溯'
+        },
+        params: [
+          { key: 'stage1Win', label: { en: 'Stage 1 Win Rate (%)', zh: '一阶基础胜率 (%)' }, min: 30, max: 90, step: 1, def: 66, broken: 45, fmt: v => v + '%' },
+          { key: 'safeMult', label: { en: 'Cash-Out Multiplier (Safe)', zh: '见好就收止盈倍率' }, min: 1.1, max: 3.0, step: 0.05, def: 1.65, broken: 1.25, fmt: v => v.toFixed(2) + '×' },
+          { key: 'greedyMult', label: { en: 'Double-Down Multiplier', zh: '贪心翻倍倍率 (二阶)' }, min: 1.5, max: 6.0, step: 0.1, def: 3.1, broken: 5.5, fmt: v => v.toFixed(1) + '×' },
+          { key: 'bustRate', label: { en: 'Stage 2 Bust Rate (%)', zh: '二阶爆掉归零率 (%)' }, min: 10, max: 85, step: 1, def: 46, broken: 78, fmt: v => v + '%' },
+          { key: 'pityRebate', label: { en: 'Bust Pity Salvage (%)', zh: '爆掉保底回溯返还 (%)' }, min: 0, max: 50, step: 5, def: 20, broken: 0, fmt: v => v + '%' },
+          { key: 'rounds', label: { en: 'Session Rounds', zh: '单局博弈回合数' }, min: 10, max: 80, step: 5, def: 30, broken: 30, fmt: v => v + ' rds' }
+        ],
+        simulate(p, runs, rng) {
+          const p1 = p.stage1Win / 100;
+          const p2Survive = 1 - p.bustRate / 100;
+          const rebate = p.pityRebate / 100;
+          const stake = 100;
+          const ROUNDS = p.rounds;
+
+          // Theoretical EV per 100 stake
+          const evSafe = (p1 * p.safeMult + (1 - p1) * rebate) - 1;
+          const evGreedy = (p1 * p2Survive * p.greedyMult + (1 - p1 * p2Survive) * rebate) - 1;
+
+          // Monte Carlo 1,000+ sessions
+          const safeFinals = new Float64Array(runs);
+          const greedyFinals = new Float64Array(runs);
+          const safeTraj = new Float64Array(ROUNDS);
+          const greedyTraj = new Float64Array(ROUNDS);
+          let safeRuin = 0, greedyRuin = 0, greedyBeatsSafe = 0;
+
+          for (let r = 0; r < runs; r++) {
+            let bSafe = 1000, bGreedy = 1000;
+            for (let t = 0; t < ROUNDS; t++) {
+              // Safe strategy
+              if (bSafe >= stake) {
+                bSafe -= stake;
+                if (rng.next() < p1) bSafe += stake * p.safeMult;
+                else bSafe += stake * rebate;
+              }
+              // Greedy strategy
+              if (bGreedy >= stake) {
+                bGreedy -= stake;
+                if (rng.next() < p1 && rng.next() < p2Survive) bGreedy += stake * p.greedyMult;
+                else bGreedy += stake * rebate;
+              }
+              safeTraj[t] += bSafe;
+              greedyTraj[t] += bGreedy;
+            }
+            safeFinals[r] = bSafe;
+            greedyFinals[r] = bGreedy;
+            if (bSafe < stake) safeRuin++;
+            if (bGreedy < stake) greedyRuin++;
+            if (bGreedy > bSafe) greedyBeatsSafe++;
+          }
+
+          const safeSorted = Array.from(safeFinals).sort((a, b) => a - b);
+          const greedySorted = Array.from(greedyFinals).sort((a, b) => a - b);
+          const safeMean = safeSorted.reduce((a, b) => a + b, 0) / runs;
+          const greedyMean = greedySorted.reduce((a, b) => a + b, 0) / runs;
+          const safeRoi = ((safeMean - 1000) / 1000) * 100;
+          const greedyRoi = ((greedyMean - 1000) / 1000) * 100;
+          const safeRuinPct = (safeRuin / runs) * 100;
+          const greedyRuinPct = (greedyRuin / runs) * 100;
+          const greedyBeatPct = (greedyBeatsSafe / runs) * 100;
+          const evDelta = (evGreedy - evSafe) * 100;
+
+          // Build ROI histogram buckets (-100% to +300%)
+          const bins = 16;
+          const minRoi = -100, maxRoi = 260, binW = (maxRoi - minRoi) / bins;
+          const safeHist = new Array(bins).fill(0);
+          const greedyHist = new Array(bins).fill(0);
+          for (let i = 0; i < runs; i++) {
+            const rs = ((safeFinals[i] - 1000) / 1000) * 100;
+            const rg = ((greedyFinals[i] - 1000) / 1000) * 100;
+            const bs = Math.max(0, Math.min(bins - 1, Math.floor((rs - minRoi) / binW)));
+            const bg = Math.max(0, Math.min(bins - 1, Math.floor((rg - minRoi) / binW)));
+            safeHist[bs]++;
+            greedyHist[bg]++;
+          }
+
+          const gates = [
+            {
+              id: 'R1',
+              name: { en: 'Positive Safe-Line EV (Player Fun)', zh: '稳健路线正向期望 (玩家爽感)' },
+              target: '+5% to +35% EV',
+              measured: `${(evSafe * 100 >= 0 ? '+' : '') + (evSafe * 100).toFixed(1)}% / rd`,
+              status: (evSafe >= 0.05 && evSafe <= 0.35) ? 'pass' : (evSafe > 0 ? 'warn' : 'fail')
+            },
+            {
+              id: 'R2',
+              name: { en: 'Risk Premium Exists (Greedy EV > Safe)', zh: '贪心路线存在真实风险溢价' },
+              target: 'ΔEV ∈ [+2%, +25%]',
+              measured: `${(evDelta >= 0 ? '+' : '') + evDelta.toFixed(1)}%`,
+              status: (evDelta >= 2 && evDelta <= 25) ? 'pass' : 'fail'
+            },
+            {
+              id: 'R3',
+              name: { en: 'Safe Strategy Zero Ruin', zh: '稳健止盈 0 破产归零' },
+              target: '≤ 1.0% ruin',
+              measured: `${safeRuinPct.toFixed(1)}%`,
+              status: safeRuinPct <= 1.0 ? 'pass' : 'fail'
+            },
+            {
+              id: 'R4',
+              name: { en: 'Greedy Ruin Rate Controlled', zh: '贪心连赌爆仓率可控' },
+              target: '≤ 15.0% ruin',
+              measured: `${greedyRuinPct.toFixed(1)}%`,
+              status: greedyRuinPct <= 15 ? 'pass' : (greedyRuinPct <= 25 ? 'warn' : 'fail')
+            },
+            {
+              id: 'R5',
+              name: { en: 'Meaningful Dilemma (Beat %)', zh: '二选一真实博弈张力' },
+              target: 'Greedy beats Safe 35%–70%',
+              measured: `${greedyBeatPct.toFixed(1)}%`,
+              status: (greedyBeatPct >= 35 && greedyBeatPct <= 70) ? 'pass' : 'fail'
+            },
+            {
+              id: 'R6',
+              name: { en: 'Pity Salvage Cushion Active', zh: '爆掉保底回溯防弃坑' },
+              target: '≥ 10% salvage',
+              measured: `${p.pityRebate}%`,
+              status: p.pityRebate >= 10 ? 'pass' : 'fail'
+            },
+            {
+              id: 'R7',
+              name: { en: 'Stage 1 Hook Win Rate', zh: '一阶爽感命中率' },
+              target: '55% – 78%',
+              measured: `${p.stage1Win}%`,
+              status: (p.stage1Win >= 55 && p.stage1Win <= 78) ? 'pass' : 'fail'
+            },
+            {
+              id: 'R8',
+              name: { en: 'No Infinite Printing Exploit', zh: '防无限刷钱经济崩坏' },
+              target: 'Greedy EV ≤ +45%/rd',
+              measured: `${(evGreedy * 100 >= 0 ? '+' : '') + (evGreedy * 100).toFixed(1)}%`,
+              status: evGreedy <= 0.45 ? 'pass' : 'fail'
+            }
+          ];
+
+          const kpis = [
+            { label: { en: 'Safe EV / ROI', zh: '稳健期望 / 总 ROI' }, value: `${(safeRoi >= 0 ? '+' : '') + safeRoi.toFixed(0)}%`, sub: { en: `EV ${(evSafe * 100 >= 0 ? '+' : '') + (evSafe * 100).toFixed(1)}%/rd`, zh: `单轮期望 ${(evSafe * 100 >= 0 ? '+' : '') + (evSafe * 100).toFixed(1)}%` }, status: (evSafe >= 0.05 && evSafe <= 0.35) ? 'pass' : 'fail' },
+            { label: { en: 'Greedy EV / ROI', zh: '贪心期望 / 总 ROI' }, value: `${(greedyRoi >= 0 ? '+' : '') + greedyRoi.toFixed(0)}%`, sub: { en: `EV ${(evGreedy * 100 >= 0 ? '+' : '') + (evGreedy * 100).toFixed(1)}%/rd`, zh: `单轮期望 ${(evGreedy * 100 >= 0 ? '+' : '') + (evGreedy * 100).toFixed(1)}%` }, status: (evDelta >= 2 && evGreedy <= 0.45) ? 'pass' : 'fail' },
+            { label: { en: 'Greedy Beats Safe', zh: '贪心跑赢稳健概率' }, value: `${greedyBeatPct.toFixed(1)}%`, sub: { en: 'Sweet spot 35%–70%', zh: '博弈张力带 35%–70%' }, status: (greedyBeatPct >= 35 && greedyBeatPct <= 70) ? 'pass' : 'fail' },
+            { label: { en: 'Ruin Rate (Safe / Grd)', zh: '爆仓率 (稳健/贪心)' }, value: `${safeRuinPct.toFixed(1)}% / ${greedyRuinPct.toFixed(1)}%`, sub: { en: `Pity salvage ${p.pityRebate}%`, zh: `保底回溯 ${p.pityRebate}%` }, status: (safeRuinPct <= 1 && greedyRuinPct <= 15) ? 'pass' : 'fail' }
+          ];
+
+          return {
+            kpis,
+            gates,
+            chartData: {
+              safeTraj: Array.from(safeTraj).map(v => v / runs),
+              greedyTraj: Array.from(greedyTraj).map(v => v / runs),
+              safeHist: safeHist.map(v => (v / runs) * 100),
+              greedyHist: greedyHist.map(v => (v / runs) * 100),
+              minRoi, maxRoi, binW, rounds: ROUNDS
+            }
+          };
+        }
+      }
+    };
+
+    /* =========================================================================
+     * 4. Application State
+     * =======================================================================*/
+    const state = {
+      lang: 'en',
+      presetId: 'gacha',
+      seed: 20270101,
+      runs: 1000,
+      values: {},
+      lastOutput: null,
+      lastElapsedMs: 0,
+      modalFile: { name: '', content: '' }
+    };
+
+    // Initialize default values for all presets
+    for (const id of Object.keys(PRESETS)) {
+      state.values[id] = {};
+      for (const prm of PRESETS[id].params) {
+        state.values[id][prm.key] = prm.def;
+      }
+    }
+
+    /* =========================================================================
+     * 5. High-DPI Canvas Chart Engine (Zero Dependencies)
+     * =======================================================================*/
+    function setupCanvas(canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = Math.max(260, Math.floor(rect.width - 24));
+      const h = Math.max(210, Math.floor(rect.height - 22));
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      return { ctx, w, h };
+    }
+
+    function drawAxes(ctx, pad, w, h, yMin, yMax, yFmt, xLabels) {
+      const pw = w - pad.l - pad.r;
+      const ph = h - pad.t - pad.b;
+      ctx.font = '10.5px "JetBrains Mono", monospace';
+      ctx.textBaseline = 'middle';
+
+      // Horizontal gridlines
+      const ticks = 4;
+      for (let i = 0; i <= ticks; i++) {
+        const frac = i / ticks;
+        const y = pad.t + ph * (1 - frac);
+        const val = yMin + (yMax - yMin) * frac;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.l, y);
+        ctx.lineTo(w - pad.r, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'right';
+        ctx.fillText(yFmt(val), pad.l - 7, y);
+      }
+
+      // X labels
+      if (xLabels && xLabels.length) {
+        ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const step = Math.max(1, Math.ceil(xLabels.length / 7));
+        for (let i = 0; i < xLabels.length; i += step) {
+          const x = pad.l + (xLabels.length === 1 ? pw / 2 : (i / (xLabels.length - 1)) * pw);
+          ctx.fillText(xLabels[i], x, h - pad.b + 7);
+        }
+      }
+      return { pw, ph };
+    }
+
+    function drawVerticalMarker(ctx, x, pad, ph, color, label, align = 'left') {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x, pad.t);
+      ctx.lineTo(x, pad.t + ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = align;
+      ctx.textBaseline = 'top';
+      ctx.fillText(label, align === 'left' ? x + 4 : x - 4, pad.t + 3);
+      ctx.restore();
+    }
+
+    function renderCharts(presetId, out) {
+      const lang = state.lang;
+      const d = out.chartData;
+      const elATitle = document.getElementById('chartATitle');
+      const elBTitle = document.getElementById('chartBTitle');
+      const elALeg = document.getElementById('chartALegend');
+      const elBLeg = document.getElementById('chartBLegend');
+      const { ctx: cA, w: wA, h: hA } = setupCanvas(document.getElementById('canvasA'));
+      const { ctx: cB, w: wB, h: hB } = setupCanvas(document.getElementById('canvasB'));
+      const pad = { t: 16, r: 16, b: 28, l: 48 };
+
+      if (presetId === 'gacha') {
+        elATitle.textContent = lang === 'en' ? 'Pull Distribution (PMF Histogram)' : '出货抽数分布直方图 (PMF)';
+        elBTitle.textContent = lang === 'en' ? 'Cumulative Probability (CDF)' : '累积出货概率曲线 (CDF)';
+        elALeg.innerHTML = `<span><i class="legend-dot" style="background:#38BDF8"></i>Base</span><span><i class="legend-dot" style="background:#F59E0B"></i>Soft Pity</span><span><i class="legend-dot" style="background:#EF4444"></i>Hard</span>`;
+        elBLeg.innerHTML = `<span><i class="legend-dot" style="background:#10B981"></i>CDF %</span><span><i class="legend-dot" style="background:#38BDF8"></i>30m F2P</span>`;
+
+        // Chart A: PMF bars
+        const maxPmf = Math.max(2, Math.max(...d.pmf) * 1.18);
+        const xLabs = d.pmf.map((_, i) => '#' + (i + 1));
+        const { pw, ph } = drawAxes(cA, pad, wA, hA, 0, maxPmf, v => v.toFixed(1) + '%', xLabs);
+        const barW = Math.max(1.5, pw / d.pmf.length - 1);
+        d.pmf.forEach((v, i) => {
+          const x = pad.l + (i / d.pmf.length) * pw;
+          const bh = (v / maxPmf) * ph;
+          const pullNum = i + 1;
+          cA.fillStyle = pullNum >= d.hard ? '#EF4444' : pullNum >= d.softStart ? '#F59E0B' : '#38BDF8';
+          cA.fillRect(x, pad.t + ph - bh, barW, bh);
+        });
+        const softX = pad.l + ((d.softStart - 1) / Math.max(1, d.hard - 1)) * pw;
+        drawVerticalMarker(cA, softX, pad, ph, '#F59E0B', `Soft #${d.softStart}`, softX > wA * 0.72 ? 'right' : 'left');
+
+        // Chart B: CDF line
+        const gB = drawAxes(cB, pad, wB, hB, 0, 100, v => v.toFixed(0) + '%', xLabs);
+        cB.beginPath();
+        d.cdf.forEach((v, i) => {
+          const x = pad.l + (i / Math.max(1, d.cdf.length - 1)) * gB.pw;
+          const y = pad.t + gB.ph * (1 - v / 100);
+          if (i === 0) cB.moveTo(x, y); else cB.lineTo(x, y);
+        });
+        cB.strokeStyle = '#10B981';
+        cB.lineWidth = 2.2;
+        cB.stroke();
+        // Fill under CDF
+        cB.lineTo(pad.l + gB.pw, pad.t + gB.ph);
+        cB.lineTo(pad.l, pad.t + gB.ph);
+        cB.closePath();
+        cB.fillStyle = 'rgba(16, 185, 129, 0.10)';
+        cB.fill();
+
+        // F2P marker + P50 / P99 dots
+        const f2pClamped = Math.min(d.hard, d.f2pPulls30m);
+        const f2pX = pad.l + ((f2pClamped - 1) / Math.max(1, d.hard - 1)) * gB.pw;
+        drawVerticalMarker(cB, f2pX, pad, gB.ph, '#38BDF8', `F2P #${d.f2pPulls30m}`, f2pX > wB * 0.72 ? 'right' : 'left');
+        [[d.p50, 50, '#F1F5F9', 'P50'], [d.p90, 90, '#F59E0B', 'P90'], [d.p99, 99, '#EF4444', 'P99']].forEach(([px, py, col, lbl]) => {
+          const cx = pad.l + ((px - 1) / Math.max(1, d.hard - 1)) * gB.pw;
+          const cy = pad.t + gB.ph * (1 - py / 100);
+          cB.fillStyle = col;
+          cB.beginPath(); cB.arc(cx, cy, 3.8, 0, Math.PI * 2); cB.fill();
+          cB.font = '600 10px "JetBrains Mono", monospace';
+          cB.textAlign = cx > wB * 0.75 ? 'right' : 'left';
+          cB.fillText(`${lbl}:#${Math.round(px)}`, cx + (cx > wB * 0.75 ? -6 : 6), cy - 3);
+        });
+      }
+
+      else if (presetId === 'wave') {
+        elATitle.textContent = lang === 'en' ? 'Player Effective DPS vs Wave Required DPS' : '玩家有效 DPS vs 波次需求 DPS';
+        elBTitle.textContent = lang === 'en' ? 'Wave Pressure Index (0.60–0.95)' : '各波压力指数 (0.60–0.95)';
+        elALeg.innerHTML = `<span><i class="legend-dot" style="background:#38BDF8"></i>Player DPS</span><span><i class="legend-dot" style="background:#F59E0B"></i>Req DPS</span>`;
+        elBLeg.innerHTML = `<span><i class="legend-dot" style="background:#10B981"></i>Balanced</span><span><i class="legend-dot" style="background:#EF4444"></i>Wall (&gt;1.0)</span><span><i class="legend-dot" style="background:#F59E0B"></i>Trivial</span>`;
+
+        const ws = d.waveStats;
+        const xLabs = ws.map(x => (x.isBoss ? `B${x.w}` : `W${x.w}`));
+        const maxDps = Math.max(...ws.map(x => Math.max(x.playerDps, x.reqDps))) * 1.15;
+        const gA = drawAxes(cA, pad, wA, hA, 0, maxDps, v => Math.round(v) + '', xLabs);
+
+        // Required DPS line
+        cA.beginPath();
+        ws.forEach((x, i) => {
+          const px = pad.l + (i / (ws.length - 1)) * gA.pw;
+          const py = pad.t + gA.ph * (1 - x.reqDps / maxDps);
+          if (i === 0) cA.moveTo(px, py); else cA.lineTo(px, py);
+        });
+        cA.strokeStyle = '#F59E0B'; cA.lineWidth = 2.2; cA.stroke();
+
+        // Player DPS line
+        cA.beginPath();
+        ws.forEach((x, i) => {
+          const px = pad.l + (i / (ws.length - 1)) * gA.pw;
+          const py = pad.t + gA.ph * (1 - x.playerDps / maxDps);
+          if (i === 0) cA.moveTo(px, py); else cA.lineTo(px, py);
+        });
+        cA.strokeStyle = '#38BDF8'; cA.lineWidth = 2.4; cA.stroke();
+
+        // Highlight wall points
+        ws.forEach((x, i) => {
+          if (x.pressure > 1.0 && !x.isBoss) {
+            const px = pad.l + (i / (ws.length - 1)) * gA.pw;
+            const py = pad.t + gA.ph * (1 - x.reqDps / maxDps);
+            cA.fillStyle = '#EF4444';
+            cA.beginPath(); cA.arc(px, py, 4.2, 0, Math.PI * 2); cA.fill();
+          }
+        });
+
+        // Chart B: Pressure bars with golden band
+        const maxP = Math.max(1.4, Math.max(...ws.map(x => x.pressure)) * 1.12);
+        const gB = drawAxes(cB, pad, wB, hB, 0, maxP, v => v.toFixed(2), xLabs);
+
+        // Shaded golden band [0.60, 0.95]
+        const y95 = pad.t + gB.ph * (1 - 0.95 / maxP);
+        const y60 = pad.t + gB.ph * (1 - 0.60 / maxP);
+        cB.fillStyle = 'rgba(16, 185, 129, 0.11)';
+        cB.fillRect(pad.l, y95, gB.pw, y60 - y95);
+
+        // Hard wall line at 1.0
+        const y10 = pad.t + gB.ph * (1 - 1.0 / maxP);
+        cB.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+        cB.setLineDash([4, 3]);
+        cB.beginPath(); cB.moveTo(pad.l, y10); cB.lineTo(wB - pad.r, y10); cB.stroke();
+        cB.setLineDash([]);
+
+        const bw = (gB.pw / ws.length) * 0.62;
+        ws.forEach((x, i) => {
+          const cx = pad.l + ((i + 0.5) / ws.length) * gB.pw;
+          const bh = (x.pressure / maxP) * gB.ph;
+          cB.fillStyle = x.isBoss ? '#818CF8' : x.pressure > 1.0 ? '#EF4444' : x.pressure < 0.42 ? '#F59E0B' : '#10B981';
+          cB.fillRect(cx - bw / 2, pad.t + gB.ph - bh, bw, bh);
+        });
+      }
+
+      else if (presetId === 'economy') {
+        elATitle.textContent = lang === 'en' ? '3-Strategy Win Rate vs Bankruptcy (%)' : '三策略胜率 vs 破产率对比 (%)';
+        elBTitle.textContent = lang === 'en' ? 'Net Gold Trajectory (Inflation vs Softlock)' : '15 波净金币走势 (防通胀与防破产)';
+        elALeg.innerHTML = `<span><i class="legend-dot" style="background:#10B981"></i>Win %</span><span><i class="legend-dot" style="background:#EF4444"></i>Bankrupt %</span>`;
+        elBLeg.innerHTML = `<span><i class="legend-dot" style="background:#64748B"></i>AFK</span><span><i class="legend-dot" style="background:#F59E0B"></i>Random</span><span><i class="legend-dot" style="background:#38BDF8"></i>Optimal</span>`;
+
+        const res = d.results;
+        const labels = lang === 'en' ? ['AFK', 'Random', 'Optimal'] : ['挂机 AFK', '瞎点 Random', '最优 Optimal'];
+        const keys = ['afk', 'random', 'optimal'];
+        const gA = drawAxes(cA, pad, wA, hA, 0, 100, v => v.toFixed(0) + '%', []);
+
+        const groupW = gA.pw / 3;
+        const barW = Math.min(34, groupW * 0.28);
+        keys.forEach((k, i) => {
+          const cx = pad.l + groupW * (i + 0.5);
+          const winH = (res[k].winRate / 100) * gA.ph;
+          const bnkH = (res[k].bankruptRate / 100) * gA.ph;
+
+          cA.fillStyle = '#10B981';
+          cA.fillRect(cx - barW - 3, pad.t + gA.ph - winH, barW, winH);
+          cA.fillStyle = '#EF4444';
+          cA.fillRect(cx + 3, pad.t + gA.ph - bnkH, barW, bnkH);
+
+          cA.fillStyle = '#E2E8F0';
+          cA.font = '600 10.5px "JetBrains Mono", monospace';
+          cA.textAlign = 'center';
+          cA.textBaseline = 'bottom';
+          cA.fillText(res[k].winRate.toFixed(0) + '%', cx - barW / 2 - 3, pad.t + gA.ph - winH - 3);
+          if (res[k].bankruptRate > 0) {
+            cA.fillStyle = '#F87171';
+            cA.fillText(res[k].bankruptRate.toFixed(0) + '%', cx + barW / 2 + 3, pad.t + gA.ph - bnkH - 3);
+          }
+
+          cA.fillStyle = '#94A3B8';
+          cA.textBaseline = 'top';
+          cA.fillText(labels[i], cx, hA - pad.b + 7);
+        });
+
+        // Chart B: Gold trajectory
+        const allVals = [...res.afk.trajectory, ...res.random.trajectory, ...res.optimal.trajectory, d.actionCost * 4];
+        const maxG = Math.max(200, Math.max(...allVals) * 1.12);
+        const xLabs = Array.from({ length: d.turns }, (_, i) => `W${i + 1}`);
+        const gB = drawAxes(cB, pad, wB, hB, 0, maxG, v => Math.round(v) + 'g', xLabs);
+
+        // Inflation ceiling line (4x action cost)
+        const ceilY = pad.t + gB.ph * (1 - (d.actionCost * 4) / maxG);
+        cB.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+        cB.setLineDash([4, 3]);
+        cB.beginPath(); cB.moveTo(pad.l, ceilY); cB.lineTo(wB - pad.r, ceilY); cB.stroke();
+        cB.setLineDash([]);
+
+        [['afk', '#64748B'], ['random', '#F59E0B'], ['optimal', '#38BDF8']].forEach(([k, col]) => {
+          cB.beginPath();
+          res[k].trajectory.forEach((v, i) => {
+            const x = pad.l + (i / (d.turns - 1)) * gB.pw;
+            const y = pad.t + gB.ph * (1 - v / maxG);
+            if (i === 0) cB.moveTo(x, y); else cB.lineTo(x, y);
+          });
+          cB.strokeStyle = col; cB.lineWidth = k === 'optimal' ? 2.5 : 1.8; cB.stroke();
+        });
+      }
+
+      else if (presetId === 'risk') {
+        elATitle.textContent = lang === 'en' ? '1,000-Run Mean Bankroll Trajectory' : '1000 局平均资金增长曲线';
+        elBTitle.textContent = lang === 'en' ? 'Session Final ROI Distribution (%)' : '单局最终 ROI 收益分布直方图 (%)';
+        elALeg.innerHTML = `<span><i class="legend-dot" style="background:#10B981"></i>Safe Cash-Out</span><span><i class="legend-dot" style="background:#F59E0B"></i>Greedy 2×</span>`;
+        elBLeg.innerHTML = `<span><i class="legend-dot" style="background:rgba(16,185,129,0.75)"></i>Safe</span><span><i class="legend-dot" style="background:rgba(245,158,11,0.75)"></i>Greedy</span>`;
+
+        const maxB = Math.max(1200, ...d.safeTraj, ...d.greedyTraj) * 1.1;
+        const minB = Math.min(800, ...d.safeTraj, ...d.greedyTraj) * 0.9;
+        const xLabs = Array.from({ length: d.rounds }, (_, i) => `R${i + 1}`);
+        const gA = drawAxes(cA, pad, wA, hA, minB, maxB, v => Math.round(v) + '', xLabs);
+
+        // Baseline 1000
+        const yBase = pad.t + gA.ph * (1 - (1000 - minB) / (maxB - minB));
+        cA.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        cA.setLineDash([4, 3]);
+        cA.beginPath(); cA.moveTo(pad.l, yBase); cA.lineTo(wA - pad.r, yBase); cA.stroke();
+        cA.setLineDash([]);
+
+        [[d.safeTraj, '#10B981'], [d.greedyTraj, '#F59E0B']].forEach(([arr, col]) => {
+          cA.beginPath();
+          arr.forEach((v, i) => {
+            const x = pad.l + (i / Math.max(1, arr.length - 1)) * gA.pw;
+            const y = pad.t + gA.ph * (1 - (v - minB) / (maxB - minB));
+            if (i === 0) cA.moveTo(x, y); else cA.lineTo(x, y);
+          });
+          cA.strokeStyle = col; cA.lineWidth = 2.3; cA.stroke();
+        });
+
+        // Chart B: Dual ROI histogram
+        const maxH = Math.max(5, ...d.safeHist, ...d.greedyHist) * 1.15;
+        const hLabs = d.safeHist.map((_, i) => {
+          const val = Math.round(d.minRoi + i * d.binW);
+          return (val >= 0 ? '+' : '') + val + '%';
+        });
+        const gB = drawAxes(cB, pad, wB, hB, 0, maxH, v => v.toFixed(0) + '%', hLabs);
+        const slot = gB.pw / d.safeHist.length;
+        const bw = Math.max(2, slot * 0.42);
+        d.safeHist.forEach((sv, i) => {
+          const x = pad.l + i * slot;
+          const sh = (sv / maxH) * gB.ph;
+          const gh = (d.greedyHist[i] / maxH) * gB.ph;
+          cB.fillStyle = 'rgba(16, 185, 129, 0.78)';
+          cB.fillRect(x + 1, pad.t + gB.ph - sh, bw, sh);
+          cB.fillStyle = 'rgba(245, 158, 11, 0.78)';
+          cB.fillRect(x + bw + 1, pad.t + gB.ph - gh, bw, gh);
+        });
+      }
+    }
+
+    /* =========================================================================
+     * 6. Exporters (Node.js Gate Script, AGENTS.md Rule, JSON, Markdown)
+     * =======================================================================*/
+    function generateNodeGateScript() {
+      const preset = PRESETS[state.presetId];
+      const params = state.values[state.presetId];
+      const out = state.lastOutput;
+      return `#!/usr/bin/env node
+/**
+ * sim_balance_gate.js — Generated by Indie Balance Lab
+ * Preset : ${preset.name.en} (${preset.id})
+ * Seed   : ${state.seed} | Runs: ${state.runs}
+ * License: MIT (Zero external dependencies, Node.js >= 16)
+ *
+ * Usage:
+ *   node sim_balance_gate.js
+ *   Exit code 0 = ALL GATES PASS | Exit code 1 = BALANCE REGRESSION DETECTED
+ */
+'use strict';
+
+const CONFIG = ${JSON.stringify({ preset: preset.id, seed: state.seed, runs: state.runs, params }, null, 2)};
+
+const FRAC = 2.3283064365386963e-10;
+class AleaRNG {
+  constructor(seed) {
+    let s = Number(seed) || 20270101;
+    if (s < 0) s = -s;
+    if (s < 1) s = 1 / s;
+    this._s0 = (s >>> 0) * FRAC;
+    s = (Math.imul(s, 69069) + 1) >>> 0;
+    this._s1 = s * FRAC;
+    s = (Math.imul(s, 69069) + 1) >>> 0;
+    this._s2 = s * FRAC;
+    this._c = 1;
+  }
+  next() {
+    const t = 2091639 * this._s0 + this._c * FRAC;
+    this._s0 = this._s1; this._s1 = this._s2;
+    this._c = t | 0; this._s2 = t - this._c;
+    return this._s2;
+  }
+  normal(mean = 0, std = 1) {
+    let u, v, r;
+    do { u = 2 * this.next() - 1; v = 2 * this.next() - 1; r = u * u + v * v; } while (r >= 1 || r === 0);
+    return mean + std * u * Math.sqrt(-2 * Math.log(r) / r);
+  }
+}
+
+function quantile(sorted, q) {
+  const idx = (sorted.length - 1) * q;
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+function ${preset.simulate.toString().replace(/^function\s*/, '')}
+
+const t0 = Date.now();
+const rng = new AleaRNG(CONFIG.seed);
+const { gates } = simulate(CONFIG.params, CONFIG.runs, rng);
+const elapsed = Date.now() - t0;
+
+let failed = 0;
+console.log('\\n=== Indie Balance Lab · Automated Monte Carlo Gate ===');
+console.log(\`Preset: \${CONFIG.preset} | Seed: \${CONFIG.seed} | Runs: \${CONFIG.runs} | \${elapsed}ms\\n\`);
+for (const g of gates) {
+  const ok = g.status !== 'fail';
+  if (!ok) failed++;
+  const tag = g.status === 'pass' ? '[PASS]' : g.status === 'warn' ? '[WARN]' : '[FAIL]';
+  console.log(\`  \${tag} \${g.id} \${g.name.en.padEnd(36)} | target: \${g.target.padEnd(22)} | got: \${g.measured}\`);
+}
+const passed = gates.length - failed;
+console.log(\`\\nResult: \${passed}/\${gates.length} PASS -> EXIT \${failed === 0 ? 0 : 1}\\n\`);
+process.exit(failed === 0 ? 0 : 1);
+`;
+    }
+
+    function generateAgentRule() {
+      return `# Game Balance Math Gate (AGENTS.md / .cursor/rules/balance-gate.mdc)
+
+## Mandatory Rule: Stop Letting AI Hallucinate Game Balance
+
+Whenever you modify combat stats, wave HP curves, drop rates, pity timers, economy rewards, or risk/reward multipliers in this repository:
+
+1. **Never ship guesswork numbers.** Every balance change MUST be verified by the deterministic Monte Carlo gate script (\`sim_balance_gate.js\`).
+2. **Run the gate after every balance edit:**
+   \`\`\`bash
+   node sim_balance_gate.js
+   \`\`\`
+3. **Hard Merge Gate:**
+   - Exit code \`0\` (all checks PASS): You may proceed and include the terminal gate table in your final summary.
+   - Exit code \`1\` (any FAIL): **STOP.** Do NOT ship or ask the user to playtest. Fix the underlying math (HP slope, TTK window, economy sink, pity curve) and re-run until \`0\` failures.
+   - Never weaken thresholds or add random noise to hide a failing gate.
+
+Generated by Indie Balance Lab — https://andy-jx.github.io/indie-balance-lab/
+`;
+    }
+
+    function generateMarkdownReport() {
+      const preset = PRESETS[state.presetId];
+      const params = state.values[state.presetId];
+      const out = state.lastOutput;
+      const fails = out.gates.filter(g => g.status === 'fail').length;
+      const rows = out.gates.map(g => `| ${g.id} | ${g.name.en} | ${g.target} | ${g.measured} | **${g.status.toUpperCase()}** |`).join('\n');
+      const paramRows = preset.params.map(pr => `- **${pr.label.en}**: \`${pr.fmt(params[pr.key])}\``).join('\n');
+      return `# Indie Balance Lab — Audit Report
+
+- **Preset**: ${preset.name.en} (\`${preset.id}\`)
+- **Seed**: \`${state.seed}\` | **Monte Carlo Runs**: \`${state.runs.toLocaleString()}\`
+- **Verdict**: **${out.gates.length - fails}/${out.gates.length} PASS** (\`EXIT ${fails === 0 ? 0 : 1}\`)
+
+## Parameters
+${paramRows}
+
+## Automated Balance Gate Results
+
+| ID | Rule | Target | Measured | Status |
+| :---: | :--- | :--- | :--- | :---: |
+${rows}
+
+---
+*Generated by [Indie Balance Lab](https://andy-jx.github.io/indie-balance-lab/) · Built by Lanjun Studio (Andy-jx)*
+`;
+    }
+
+    /* =========================================================================
+     * 7. UI Rendering & Reactive Re-Simulation
+     * =======================================================================*/
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function openModal(filename, content) {
+      state.modalFile = { name: filename, content };
+      document.getElementById('modalTitle').textContent = filename;
+      document.getElementById('modalCode').textContent = content;
+      document.getElementById('exportModal').classList.add('open');
+    }
+
+    function renderStaticI18n() {
+      const dict = I18N[state.lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+      document.getElementById('langToggle').textContent = dict.langBtn;
+    }
+
+    function renderPresetTabs() {
+      const wrap = document.getElementById('presetTabs');
+      wrap.innerHTML = '';
+      for (const id of Object.keys(PRESETS)) {
+        const pr = PRESETS[id];
+        const btn = document.createElement('button');
+        btn.className = 'preset-tab' + (id === state.presetId ? ' active' : '');
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', id === state.presetId ? 'true' : 'false');
+        btn.innerHTML = `
+          <div class="preset-tab-top">
+            <span class="preset-code">${pr.code}</span>
+          </div>
+          <div class="preset-name">${pr.name[state.lang]}</div>
+          <div class="preset-desc">${pr.desc[state.lang]}</div>
+        `;
+        btn.addEventListener('click', () => {
+          state.presetId = id;
+          renderPresetTabs();
+          renderSliders();
+          runSimulation();
+        });
+        wrap.appendChild(btn);
+      }
+    }
+
+    function renderSliders() {
+      const pr = PRESETS[state.presetId];
+      const vals = state.values[state.presetId];
+      const wrap = document.getElementById('sliderList');
+      wrap.innerHTML = '';
+
+      for (const item of pr.params) {
+        const row = document.createElement('div');
+        row.className = 'slider-row';
+        const val = vals[item.key];
+        row.innerHTML = `
+          <div class="slider-meta">
+            <label class="slider-label" for="sl_${item.key}">${item.label[state.lang]}</label>
+            <span class="slider-val" id="vl_${item.key}">${item.fmt(val)}</span>
+          </div>
+          <input type="range" id="sl_${item.key}" min="${item.min}" max="${item.max}" step="${item.step}" value="${val}" />
+        `;
+        const input = row.querySelector('input');
+        input.addEventListener('input', () => {
+          const v = Number(input.value);
+          vals[item.key] = v;
+          document.getElementById('vl_' + item.key).textContent = item.fmt(v);
+          runSimulation();
+        });
+        wrap.appendChild(row);
+      }
+    }
+
+    function runSimulation() {
+      const pr = PRESETS[state.presetId];
+      const vals = state.values[state.presetId];
+      const t0 = performance.now();
+      const rng = new AleaRNG(state.seed);
+      const out = pr.simulate(vals, state.runs, rng);
+      const elapsed = performance.now() - t0;
+
+      state.lastOutput = out;
+      state.lastElapsedMs = elapsed;
+
+      document.getElementById('perfBadge').textContent = `⚡ ${elapsed.toFixed(1)} ms · ${state.runs.toLocaleString()} runs`;
+
+      // Render KPIs
+      const kpiGrid = document.getElementById('kpiGrid');
+      kpiGrid.innerHTML = out.kpis.map(k => `
+        <div class="kpi-card status-${k.status}">
+          <div class="kpi-label">${k.label[state.lang]}</div>
+          <div class="kpi-value">${k.value}</div>
+          <div class="kpi-sub">${k.sub[state.lang]}</div>
+        </div>
+      `).join('');
+
+      // Render Gates
+      const fails = out.gates.filter(g => g.status === 'fail').length;
+      const warns = out.gates.filter(g => g.status === 'warn').length;
+      const passed = out.gates.length - fails;
+      const scoreBadge = document.getElementById('gateScoreBadge');
+      const exitPill = document.getElementById('gateExitCode');
+
+      scoreBadge.textContent = `${passed}/${out.gates.length} ${fails === 0 ? 'PASS' : 'FAIL'}`;
+      scoreBadge.className = 'score-badge ' + (fails > 0 ? 'fail' : warns > 0 ? 'warn' : 'pass');
+      exitPill.textContent = fails === 0 ? 'EXIT 0' : 'EXIT 1';
+      exitPill.style.color = fails === 0 ? '#34D399' : '#F87171';
+      exitPill.style.borderColor = fails === 0 ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.45)';
+
+      const gateGrid = document.getElementById('gateGrid');
+      gateGrid.innerHTML = out.gates.map(g => `
+        <div class="gate-item ${g.status}">
+          <div class="gate-item-top">
+            <span class="gate-name"><span class="mono" style="color:#64748B;margin-right:5px;">${g.id}</span>${g.name[state.lang]}</span>
+            <span class="gate-pill ${g.status}">${I18N[state.lang][g.status]}</span>
+          </div>
+          <div class="gate-detail">
+            <span>Target: <span class="mono">${g.target}</span></span>
+            <span class="gate-measured">${g.measured}</span>
+          </div>
+        </div>
+      `).join('');
+
+      renderCharts(state.presetId, out);
+    }
+
+    /* =========================================================================
+     * 8. Event Listeners & Boot
+     * =======================================================================*/
+    document.getElementById('seedInput').addEventListener('change', e => {
+      state.seed = parseInt(e.target.value, 10) || 20270101;
+      e.target.value = state.seed;
+      runSimulation();
+    });
+
+    document.getElementById('randSeedBtn').addEventListener('click', () => {
+      state.seed = Math.floor(10000000 + Math.random() * 89999999);
+      document.getElementById('seedInput').value = state.seed;
+      runSimulation();
+    });
+
+    document.getElementById('runsSelect').addEventListener('change', e => {
+      state.runs = parseInt(e.target.value, 10) || 1000;
+      runSimulation();
+    });
+
+    document.getElementById('langToggle').addEventListener('click', () => {
+      state.lang = state.lang === 'en' ? 'zh' : 'en';
+      renderStaticI18n();
+      renderPresetTabs();
+      renderSliders();
+      runSimulation();
+    });
+
+    function applyScenario(field) {
+      const pr = PRESETS[state.presetId];
+      for (const item of pr.params) {
+        state.values[state.presetId][item.key] = item[field];
+      }
+      renderSliders();
+      runSimulation();
+    }
+
+    document.getElementById('resetPresetBtn').addEventListener('click', () => applyScenario('def'));
+    document.getElementById('loadBalancedBtn').addEventListener('click', () => applyScenario('def'));
+    document.getElementById('loadBrokenBtn').addEventListener('click', () => applyScenario('broken'));
+
+    document.getElementById('exportJsBtn').addEventListener('click', () => {
+      openModal('sim_balance_gate.js', generateNodeGateScript());
+    });
+
+    document.getElementById('exportAgentRuleBtn').addEventListener('click', () => {
+      openModal('AGENTS.md', generateAgentRule());
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const payload = {
+        tool: 'Indie Balance Lab',
+        preset: state.presetId,
+        seed: state.seed,
+        runs: state.runs,
+        params: state.values[state.presetId],
+        gates: state.lastOutput.gates.map(g => ({ id: g.id, name: g.name.en, target: g.target, measured: g.measured, status: g.status }))
+      };
+      openModal(`balance_${state.presetId}.json`, JSON.stringify(payload, null, 2));
+    });
+
+    document.getElementById('exportMdBtn').addEventListener('click', () => {
+      openModal(`balance_audit_${state.presetId}.md`, generateMarkdownReport());
+    });
+
+    document.getElementById('closeModalBtn').addEventListener('click', () => {
+      document.getElementById('exportModal').classList.remove('open');
+    });
+
+    document.getElementById('exportModal').addEventListener('click', e => {
+      if (e.target.id === 'exportModal') document.getElementById('exportModal').classList.remove('open');
+    });
+
+    document.getElementById('modalCopyBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(state.modalFile.content);
+        showToast(I18N[state.lang].copied);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = state.modalFile.content;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(I18N[state.lang].copied);
+      }
+    });
+
+    document.getElementById('modalDownloadBtn').addEventListener('click', () => {
+      const blob = new Blob([state.modalFile.content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = state.modalFile.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(I18N[state.lang].downloaded + state.modalFile.name);
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.lastOutput) renderCharts(state.presetId, state.lastOutput);
+    });
+
+    // Boot
+    renderStaticI18n();
+    renderPresetTabs();
+    renderSliders();
+    runSimulation();
+  </script>
+</body>
+</html>
